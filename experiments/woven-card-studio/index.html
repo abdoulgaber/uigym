@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Woven card studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<style>
+/* Layout: split studio. Copy + controls on the reading side (right, RTL), 3D stage on the other; stacks on phones. */
+:root{
+  --bg:#E6EAE8;
+  --surface:#F3F5F4;
+  --fg:#14211F;
+  --muted:#55625F;
+  --line:#C9D1CE;
+  --chip:#D8DEDB;
+  --accent:#1D6B64;
+  --glow:#3BB3A8;
+  --display:"Reem Kufi","IBM Plex Sans Arabic",system-ui,sans-serif;
+  --body:"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--chip:#222B29;--bg:#0E1413;--surface:#151D1C;--fg:#E3EAE8;--muted:#93A19D;--line:#26312F;--accent:#55C3B7;color-scheme:dark}
+}
+:root[data-theme="dark"]{--chip:#222B29;--bg:#0E1413;--surface:#151D1C;--fg:#E3EAE8;--muted:#93A19D;--line:#26312F;--accent:#55C3B7;color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+html,body{min-height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:40px;align-items:center;padding-block:32px 48px}
+header.top{max-width:1180px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;padding-block:20px 0}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:26px;line-height:1}
+.brand i{width:30px;height:30px;border-radius:8px;background:var(--fg);display:grid;place-items:center}
+.brand i::before{content:"";width:12px;height:12px;background:var(--glow);transform:rotate(45deg);box-shadow:0 0 0 3px var(--fg),0 0 0 5px var(--glow);transition:background .6s}
+.top small{color:var(--muted);font-size:13px}
+
+.copy{display:flex;flex-direction:column;gap:22px;min-width:0}
+.eyebrow{font-size:13px;letter-spacing:.02em;color:var(--muted)}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(44px,7vw,84px);line-height:1.05;margin:0;text-wrap:balance}
+h1 em{font-style:normal;color:var(--accent)}
+.lede{margin:0;color:var(--muted);max-width:44ch}
+
+.controls{display:flex;flex-direction:column;gap:18px;padding-block:22px 4px;border-top:1px solid var(--line)}
+.row{display:flex;flex-direction:column;gap:8px}
+.label{font-size:13px;font-weight:600;color:var(--muted)}
+/* hand-cut pickers: each button gets its own torn polygon + lean from JS */
+.picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:440px}
+.pick{appearance:none;border:0;background:var(--chip);color:var(--fg);font:inherit;font-size:14px;font-weight:500;min-height:48px;padding:8px 12px;
+  display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;clip-path:var(--torn,none);transform:rotate(var(--tilt,0deg));
+  transition:background .2s,color .2s,transform .25s}
+.pick:hover{transform:rotate(0deg) translateY(-2px)}
+.pick[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.pick .ico{width:22px;height:22px;flex:none}
+.pick span{min-width:0;overflow-wrap:anywhere}
+.pick:focus-visible,.btn:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--accent)}
+input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=text]{font:inherit;font-size:16px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);width:100%;max-width:340px}
+.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{appearance:none;border:0;font:inherit;font-weight:600;font-size:15px;padding:14px 22px;background:var(--fg);color:var(--bg);cursor:pointer;
+  clip-path:var(--torn,none);transform:rotate(var(--tilt,0deg));transition:transform .25s}
+.btn:hover{transform:rotate(0deg) translateY(-2px)}
+.btn.ghost{background:var(--chip);color:var(--fg)}
+.hint{font-size:13px;color:var(--muted)}
+
+.stage{position:relative;aspect-ratio:1/1;max-width:100%;border-radius:28px;overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 40%, color-mix(in srgb,var(--glow) 22%, var(--surface)) 0%, var(--surface) 62%);
+  border:1px solid var(--line);touch-action:pan-y;transition:background .6s;cursor:grab;user-select:none}
+.stage.dragging{cursor:grabbing}
+.stage:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage .tag{position:absolute;inset-block-end:16px;inset-inline-start:18px;font-size:12px;color:var(--muted);display:flex;gap:10px}
+.stage .tag span{font-variant-numeric:tabular-nums}
+
+.notes{max-width:1180px;margin:0 auto;padding-block:8px 56px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;border-top:1px solid var(--line)}
+.notes div{padding-top:20px;min-width:0}
+.notes h3{font-family:var(--display);font-weight:500;font-size:22px;margin:0 0 6px}
+.notes p{margin:0;color:var(--muted);font-size:14px}
+
+.shot{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(6px);display:grid;place-items:center;z-index:20;
+  padding:calc(24px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.shot figure{margin:0;display:flex;flex-direction:column;gap:14px;align-items:center;max-width:720px;width:100%}
+.shot img{width:100%;border-radius:18px;border:1px solid var(--line);background:var(--surface)}
+.shot figcaption{font-size:14px;color:var(--muted);text-align:center}
+
+@media (max-width:860px){
+  .wrap{grid-template-columns:minmax(0,1fr);gap:24px;padding-block:20px 32px}
+  .stage{order:-1}
+  .notes{grid-template-columns:minmax(0,1fr);gap:0}
+}
+/* short windows, such as a gallery tile: show the card first */
+@media (max-height:420px){header.top{display:none}.wrap{padding-block:0 32px}.stage{order:-1;aspect-ratio:auto;height:100vh;border-radius:0;border:0;margin-inline:-16px;max-width:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div dir="rtl" lang="ar">
+<header class="top">
+  <div class="brand"><i aria-hidden="true"></i>وكالة</div>
+  <small>تجربة بطاقة · نموذج تصميم</small>
+</header>
+
+<main class="wrap">
+  <section class="copy">
+    <div class="eyebrow">بطاقة مصرية، نقشتها من شغل إيدينا</div>
+    <h1>فلوسك ماشية <em>معاك</em> في السكة</h1>
+    <p class="lede">اختار اللون والنقشة واكتب اسمك، والبطاقة تتنسج قدامك خانة خانة، زي ما الخيامي بيرصّ القماش في شارع الخيامية.</p>
+
+    <div class="controls">
+      <div class="row">
+        <span class="label" id="lblPat">النقشة</span>
+        <div class="picker" role="group" aria-labelledby="lblPat" id="patterns"></div>
+      </div>
+      <div class="row">
+        <span class="label" id="lblDen">حجم الغرزة</span>
+        <div class="picker" role="group" aria-labelledby="lblDen" id="density"></div>
+      </div>
+      <div class="row">
+        <span class="label" id="lblPlace">مكان النقشة</span>
+        <div class="picker" role="group" aria-labelledby="lblPlace" id="placement"></div>
+      </div>
+      <div class="row">
+        <span class="label" id="lblPal">اللون</span>
+        <div class="picker" role="group" aria-labelledby="lblPal" id="palettes"></div>
+      </div>
+      <div class="row">
+        <label class="label" for="nameInput">الاسم على البطاقة</label>
+        <input id="nameInput" type="text" maxlength="22" value="سلمى عادل" autocomplete="off">
+      </div>
+      <div class="actions">
+        <button class="btn" id="snapBtn" type="button">خد صورة للبطاقة</button>
+        <button class="btn ghost" id="flipBtn" type="button">اقلب البطاقة</button>
+        <button class="btn ghost" id="reweaveBtn" type="button">انسجها تاني</button>
+      </div>
+      <span class="hint">اسحب البطاقة يمين وشمال عشان تلفّها، وسيبها تهدى على وش أو ضهر.</span>
+    </div>
+  </section>
+
+  <div class="stage" id="stage" tabindex="0" aria-label="بطاقة ثلاثية الأبعاد، اسحبها أو استخدم الأسهم عشان تقلبها">
+    <div class="tag"><span id="tagSide">الوش</span><span>·</span><span id="tagPal"></span><span>·</span><span id="tagPat"></span></div>
+  </div>
+</main>
+
+<section class="notes">
+  <div><h3>خيامية</h3><p>نجمة تمانية من فن تطريز الخيام اللي في باب زويلة، مرصوصة بالتبادل زي القطع المتخيطة.</p></div>
+  <div><h3>مشربية</h3><p>شبكة خرط خشب: دواير وعصيان متقاطعة، نفس الإيقاع اللي بيفلتر الشمس في بيوت القاهرة القديمة.</p></div>
+  <div><h3>تلّي</h3><p>غرز معدن على تول أسود من أسيوط: معينات وزجزاج، بتلمع لما النور يلفّ على البطاقة.</p></div>
+  <div><h3>لوتس</h3><p>إفريز من جدران المقابر الفرعونية: زهرة مفتوحة وبرعم بالتبادل، قاعدين على خط السجل زي النقش الملوّن.</p></div>
+  <div><h3>سيوة</h3><p>تطريز الواحة: شمس بشعاعات متفاوتة، وزراير صدف مترصّصة في دايرة زي طرحة العروسة.</p></div>
+  <div><h3>مملوكي</h3><p>نجمة تمانية متشابكة زي أبواب جامع السلطان حسن، بخطوط مستمرة ومعينات في الأركان.</p></div>
+  <div><h3>قبطي</h3><p>صلبان بحلقات ودوائر متشابكة من نسيج القباطي، زي اللي في المتحف القبطي.</p></div>
+  <div><h3>سيناوي</h3><p>غرزة الصليب البدوية: معينات ونخل على شبكة سبعة في سبعة، زي ثوب سيناء.</p></div>
+  <div><h3>نوبي</h3><p>رسوم البيوت النوبية في أسوان: هرم مدرّج، سنون منشار، ومعينات جريئة بالألوان الصريحة.</p></div>
+</section>
+</div>
+
+<div class="shot" id="shot" role="dialog" aria-modal="true" aria-label="صورة البطاقة" hidden>
+  <figure dir="rtl" lang="ar">
+    <img id="shotImg" alt="صورة البطاقة">
+    <figcaption>دوس مطوّل على الصورة أو كليك يمين واحفظها.</figcaption>
+    <button class="btn ghost" id="shotClose" type="button">رجوع</button>
+  </figure>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="document.getElementById('stage').textContent='This demo needs a connection to load three.js.'"></script>
+<script>
+(async function(){
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- palettes & patterns ---------- */
+const PALETTES = [
+  {id:'faience', name:'فيروز', card:'#16275A', p0:'#0F1D45', p1:'#3BB3A8', p2:'#D0603F', p3:'#EADBB0', ink:'#EADBB0', side:'#B89A5A', glow:'#3BB3A8'},
+  {id:'copper',  name:'نحاس',  card:'#561A22', p0:'#3B1117', p1:'#E0A43C', p2:'#2B3A63', p3:'#F0E4CC', ink:'#F0E4CC', side:'#C08A4A', glow:'#E0A43C'},
+  {id:'tally',   name:'تلّي',   card:'#17191D', p0:'#0D0E11', p1:'#CFD3D8', p2:'#B07A4A', p3:'#7E858F', ink:'#D6DADF', side:'#9AA0A8', glow:'#9AA6B4'}
+];
+const PATTERNS = [
+  {id:'khayamiya', name:'خيامية'},
+  {id:'mashrabiya',name:'مشربية'},
+  {id:'tally',     name:'تلّي'},
+  {id:'lotus',     name:'لوتس'},
+  {id:'siwa',      name:'سيوة'},
+  {id:'nubian',    name:'نوبي'},
+  {id:'mamluk',    name:'مملوكي'},
+  {id:'coptic',    name:'قبطي'},
+  {id:'sinai',     name:'سيناوي'}
+];
+PALETTES[0].metal='gold';PALETTES[1].metal='rose';PALETTES[2].metal='silver';
+const DENSITY = [
+  {id:'big', name:'عريضة', cell:66},
+  {id:'mid', name:'وسط',   cell:50},
+  {id:'fine',name:'دقيقة',  cell:36}
+];
+const PLACEMENT = [
+  {id:'strip', name:'شريط'},
+  {id:'full',  name:'كاملة'},
+  {id:'frame', name:'برواز'}
+];
+let pal = PALETTES[0], pat = PATTERNS[0], den = DENSITY[1], place = PLACEMENT[0];
+const hexA=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`};
+
+/* ---------- face texture (canvas) ---------- */
+const TW=1024, TH=646;
+const face = document.createElement('canvas'); face.width=TW; face.height=TH;
+const fctx = face.getContext('2d');
+let ctx = fctx;
+const back = document.createElement('canvas'); back.width=TW; back.height=TH;
+const bctx = back.getContext('2d');
+// pattern layout: which cells exist, in what weave order, and how far the type sits from the edge
+let CELLS=[], TOTAL=0, CLIP=null, INSET=56, FRAME_IN=null, chipRef=null;
+function layout(){
+  const s=den.cell; CELLS=[];
+  if(place.id==='strip'){
+    const A={x:44,y:44,w:400,h:558}, cols=Math.floor(A.w/s), rows=Math.floor(A.h/s);
+    const ox=A.x+(A.w-cols*s)/2, oy=A.y+(A.h-rows*s)/2;
+    for(let r=0;r<rows;r++)for(let i=0;i<cols;i++){const c=r%2?cols-1-i:i;CELLS.push({x:ox+c*s,y:oy+r*s,c,r})}
+    CLIP={...A,rad:18}; INSET=56;
+  }else{
+    const cols=Math.ceil(TW/s), rows=Math.ceil(TH/s), ox=(TW-cols*s)/2, oy=(TH-rows*s)/2, all=[];
+    for(let r=0;r<rows;r++)for(let i=0;i<cols;i++){const c=r%2?cols-1-i:i;all.push({x:ox+c*s,y:oy+r*s,c,r})}
+    CLIP={x:0,y:0,w:TW,h:TH,rad:0};
+    if(place.id==='full'){CELLS=all;INSET=56}
+    else{ // frame: a single ring of cells, stitched around the edge
+      CELLS=all.filter(p=>p.r===0||p.r===rows-1||p.c===0||p.c===cols-1);
+      const cx=TW/2,cy=TH/2;CELLS.sort((a,b)=>Math.atan2(a.y-cy,a.x-cx)-Math.atan2(b.y-cy,b.x-cx));
+      FRAME_IN={x:ox+s,y:oy+s}; INSET=Math.round(ox+s+36);
+    }
+  }
+  TOTAL=CELLS.length;
+  if(chipRef){const [x,y]=toWorld(TW-INSET-56,305);chipRef.position.set(x,y,.034)}
+}
+layout();
+
+function star(x,y,r,fill){ // 8-point star = two squares
+  ctx.fillStyle=fill;
+  for(const a of [0,Math.PI/4]){
+    ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillRect(-r*.71,-r*.71,r*1.42,r*1.42);ctx.restore();
+  }
+}
+const DRAW = {
+  khayamiya(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    const cx=x+s/2, cy=y+s/2, alt=(c+r)%2;
+    // corner triangles, like stitched applique
+    ctx.fillStyle=alt?pal.p2:pal.p1;
+    [[x,y,1,1],[x+s,y,-1,1],[x,y+s,1,-1],[x+s,y+s,-1,-1]].forEach(([px,py,dx,dy])=>{
+      ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+dx*s*.22,py);ctx.lineTo(px,py+dy*s*.22);ctx.fill();
+    });
+    star(cx,cy,s*.36,alt?pal.p1:pal.p2);
+    star(cx,cy,s*.2,pal.p0);
+    ctx.fillStyle=pal.p3;ctx.beginPath();ctx.arc(cx,cy,s*.08,0,Math.PI*2);ctx.fill();
+  },
+  mashrabiya(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    const cx=x+s/2, cy=y+s/2, w=s*.13;
+    ctx.fillStyle=pal.p1;
+    ctx.fillRect(x,cy-w/2,s,w); ctx.fillRect(cx-w/2,y,w,s);
+    if((c+r)%2){ // turned spindle
+      ctx.beginPath();ctx.ellipse(cx,cy,s*.16,s*.3,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=pal.p0;ctx.beginPath();ctx.ellipse(cx,cy,s*.07,s*.17,0,0,Math.PI*2);ctx.fill();
+    }else{ // ring bead
+      ctx.beginPath();ctx.arc(cx,cy,s*.3,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=pal.p0;ctx.beginPath();ctx.arc(cx,cy,s*.18,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=pal.p2;ctx.beginPath();ctx.arc(cx,cy,s*.08,0,Math.PI*2);ctx.fill();
+    }
+  },
+  tally(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    // net dots
+    ctx.fillStyle=pal.p3;
+    for(let i=1;i<4;i++)for(let j=1;j<4;j++){ctx.fillRect(x+i*s/4-1,y+j*s/4-1,2,2)}
+    const cx=x+s/2, cy=y+s/2;
+    ctx.fillStyle=pal.p1;
+    if(r%4===0){ // zigzag band
+      ctx.beginPath();ctx.moveTo(x,cy+s*.12);ctx.lineTo(x+s*.25,cy-s*.18);ctx.lineTo(x+s*.5,cy+s*.12);
+      ctx.lineTo(x+s*.75,cy-s*.18);ctx.lineTo(x+s,cy+s*.12);ctx.lineTo(x+s,cy+s*.24);ctx.lineTo(x+s*.75,cy-s*.06);
+      ctx.lineTo(x+s*.5,cy+s*.24);ctx.lineTo(x+s*.25,cy-s*.06);ctx.lineTo(x,cy+s*.24);ctx.closePath();ctx.fill();
+    }else{
+      const d=s*.36;
+      ctx.beginPath();ctx.moveTo(cx,cy-d);ctx.lineTo(cx+d,cy);ctx.lineTo(cx,cy+d);ctx.lineTo(cx-d,cy);ctx.closePath();ctx.fill();
+      ctx.fillStyle=pal.p0;const e=d*.55;
+      ctx.beginPath();ctx.moveTo(cx,cy-e);ctx.lineTo(cx+e,cy);ctx.lineTo(cx,cy+e);ctx.lineTo(cx-e,cy);ctx.closePath();ctx.fill();
+      if((c+r)%3===0){ctx.fillStyle=pal.p2;ctx.fillRect(cx-s*.07,cy-s*.07,s*.14,s*.14)}
+    }
+  },
+  // Pharaonic tomb frieze: lotus blooms and buds alternating on a register line
+  lotus(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    const bx=x+s/2, by=y+s*.84;
+    const petal=(w,h,a,fill)=>{ctx.save();ctx.translate(bx,by);ctx.rotate(a);ctx.fillStyle=fill;ctx.beginPath();
+      ctx.moveTo(0,0);ctx.quadraticCurveTo(w,-h*.55,0,-h);ctx.quadraticCurveTo(-w,-h*.55,0,0);ctx.fill();ctx.restore()};
+    if((c+r)%2===0){
+      petal(s*.15,s*.5,-.62,pal.p2);petal(s*.15,s*.5,.62,pal.p2);petal(s*.17,s*.64,0,pal.p1);
+      ctx.fillStyle=pal.p0;ctx.beginPath();ctx.moveTo(bx,by-s*.18);ctx.lineTo(bx+s*.05,by);ctx.lineTo(bx-s*.05,by);ctx.fill();
+    }else{
+      ctx.fillStyle=pal.p3;ctx.fillRect(bx-s*.03,by-s*.36,s*.06,s*.36);
+      petal(s*.12,s*.3,0,pal.p1);ctx.save();ctx.translate(0,-s*.26);
+      ctx.beginPath();ctx.fillStyle=pal.p1;ctx.ellipse(bx,by-s*.12,s*.1,s*.15,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
+    ctx.fillStyle=pal.p3;ctx.fillRect(x,by,s,s*.06);
+    ctx.globalAlpha=.6;ctx.fillRect(x,y+s*.04,s,s*.025);ctx.globalAlpha=1;
+  },
+  // Siwa oasis embroidery: sunburst rays and mother-of-pearl button rings
+  siwa(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    const cx=x+s/2, cy=y+s/2;
+    if((c+r)%2===0){
+      ctx.strokeStyle=pal.p1;ctx.lineWidth=Math.max(1.5,s*.055);ctx.lineCap='round';
+      for(let i=0;i<12;i++){const a=i/12*Math.PI*2,l=i%2?s*.3:s*.4;
+        ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*s*.14,cy+Math.sin(a)*s*.14);ctx.lineTo(cx+Math.cos(a)*l,cy+Math.sin(a)*l);ctx.stroke()}
+      ctx.fillStyle=pal.p2;ctx.beginPath();ctx.arc(cx,cy,s*.12,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=pal.p3;ctx.beginPath();ctx.arc(cx,cy,s*.05,0,Math.PI*2);ctx.fill();
+    }else{
+      ctx.fillStyle=pal.p3;
+      for(let i=0;i<8;i++){const a=i/8*Math.PI*2;ctx.beginPath();ctx.arc(cx+Math.cos(a)*s*.3,cy+Math.sin(a)*s*.3,s*.06,0,Math.PI*2);ctx.fill()}
+      ctx.fillStyle=pal.p2;ctx.beginPath();ctx.moveTo(cx,cy-s*.17);ctx.lineTo(cx+s*.17,cy);ctx.lineTo(cx,cy+s*.17);ctx.lineTo(cx-s*.17,cy);ctx.fill();
+      ctx.fillStyle=pal.p1;ctx.beginPath();ctx.arc(cx,cy,s*.06,0,Math.PI*2);ctx.fill();
+    }
+  },
+  // Nubian painted walls: stepped pyramids, sawtooth bands and bold diamonds
+  nubian(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    const cx=x+s/2;
+    if(r%3===0){
+      for(let i=0;i<2;i++){ctx.fillStyle=i?pal.p2:pal.p1;ctx.beginPath();
+        ctx.moveTo(x+i*s/2,y+s*.8);ctx.lineTo(x+i*s/2+s/4,y+s*.25);ctx.lineTo(x+i*s/2+s/2,y+s*.8);ctx.fill()}
+      ctx.fillStyle=pal.p3;ctx.fillRect(x,y+s*.84,s,s*.08);
+    }else if((c+r)%2===0){
+      const h=s*.14;[[.82,pal.p1],[.58,pal.p2],[.34,pal.p1]].forEach(([w,f],i)=>{ctx.fillStyle=f;ctx.fillRect(cx-s*w/2,y+s*.86-(i+1)*h,s*w,h)});
+      ctx.fillStyle=pal.p3;ctx.beginPath();ctx.moveTo(cx-s*.12,y+s*.86-3*h);ctx.lineTo(cx,y+s*.14);ctx.lineTo(cx+s*.12,y+s*.86-3*h);ctx.fill();
+    }else{
+      const cy=y+s/2,d=s*.38;
+      ctx.fillStyle=pal.p2;ctx.beginPath();ctx.moveTo(cx,cy-d);ctx.lineTo(cx+d,cy);ctx.lineTo(cx,cy+d);ctx.lineTo(cx-d,cy);ctx.fill();
+      ctx.fillStyle=pal.p3;ctx.beginPath();ctx.moveTo(cx,cy-d*.5);ctx.lineTo(cx+d*.5,cy);ctx.lineTo(cx,cy+d*.5);ctx.lineTo(cx-d*.5,cy);ctx.fill();
+      ctx.fillStyle=pal.p1;ctx.fillRect(cx-s*.05,cy-s*.05,s*.1,s*.1);
+    }
+  },
+  // Mamluk geometry: interlaced 8-point star rosettes like a Sultan Hassan door
+  mamluk(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    const cx=x+s/2, cy=y+s/2;
+    ctx.beginPath();
+    for(let i=0;i<16;i++){const a=i*Math.PI/8-Math.PI/2,rad=i%2?s*.24:s*.47;ctx.lineTo(cx+Math.cos(a)*rad,cy+Math.sin(a)*rad)}
+    ctx.closePath();ctx.fillStyle=(c+r)%2?pal.p2:pal.p0;ctx.fill();
+    ctx.strokeStyle=pal.p1;ctx.lineWidth=Math.max(1.5,s*.06);ctx.lineJoin='miter';ctx.stroke();
+    ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4+Math.PI/8;ctx.lineTo(cx+Math.cos(a)*s*.13,cy+Math.sin(a)*s*.13)}
+    ctx.closePath();ctx.fillStyle=pal.p3;ctx.fill();
+    ctx.fillStyle=pal.p1;[[x,y],[x+s,y],[x,y+s],[x+s,y+s]].forEach(([px,py])=>{const d=s*.09;
+      ctx.beginPath();ctx.moveTo(px,py-d);ctx.lineTo(px+d,py);ctx.lineTo(px,py+d);ctx.lineTo(px-d,py);ctx.fill()});
+  },
+  // Coptic textiles: looped crosses and interlaced roundels from 5th century tunics
+  coptic(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    const cx=x+s/2, cy=y+s/2;ctx.lineWidth=Math.max(1.5,s*.06);
+    if((c+r)%2===0){
+      ctx.strokeStyle=pal.p1;
+      [[0,-1],[1,0],[0,1],[-1,0]].forEach(([dx,dy])=>{ctx.beginPath();ctx.arc(cx+dx*s*.2,cy+dy*s*.2,s*.14,0,Math.PI*2);ctx.stroke()});
+      ctx.fillStyle=pal.p2;ctx.fillRect(cx-s*.08,cy-s*.08,s*.16,s*.16);
+    }else{
+      ctx.strokeStyle=pal.p3;ctx.beginPath();ctx.arc(cx,cy,s*.33,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle=pal.p1;ctx.fillRect(cx-s*.045,cy-s*.26,s*.09,s*.52);ctx.fillRect(cx-s*.26,cy-s*.045,s*.52,s*.09);
+      ctx.fillStyle=pal.p2;[[0,-1],[1,0],[0,1],[-1,0]].forEach(([dx,dy])=>{ctx.beginPath();ctx.arc(cx+dx*s*.26,cy+dy*s*.26,s*.06,0,Math.PI*2);ctx.fill()});
+    }
+  },
+  // Sinai Bedouin cross-stitch: diamonds and palm-tree motifs stitched on a 7x7 grid
+  sinai(x,y,s,c,r){
+    ctx.fillStyle=pal.p0;ctx.fillRect(x,y,s,s);
+    const A=['...1...','..121..','.12221.','1222221','.12221.','..121..','...1...'],
+          B=['1.....1','.1...1.','..1.1..','...2...','..222..','.2.2.2.','...2...'];
+    const map=(c+r)%2?B:A, p=s/7, g=Math.max(.6,p*.14);
+    for(let j=0;j<7;j++)for(let i=0;i<7;i++){const ch=map[j][i];if(ch==='.')continue;
+      ctx.fillStyle=ch==='1'?pal.p2:pal.p1;ctx.fillRect(x+i*p+g/2,y+j*p+g/2,p-g,p-g)}
+  }
+};
+
+let nameText = document.getElementById('nameInput').value;
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+// banknote-style security waves
+function guilloche(x0,x1,y0,y1,n,a){ctx.save();ctx.strokeStyle=pal.ink;ctx.globalAlpha=a;ctx.lineWidth=1;
+  for(let k=0;k<n;k++){const by=y0+(y1-y0)*k/(n-1);ctx.beginPath();
+    for(let x=x0;x<=x1;x+=6){const y=by+Math.sin(x*.012+k*.5)*14+Math.sin(x*.031+k)*5;x===x0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.stroke()}
+  ctx.restore()}
+function drawFace(revealed){
+  // base with a soft brushed falloff
+  ctx.fillStyle=pal.card;ctx.fillRect(0,0,TW,TH);
+  const g=ctx.createLinearGradient(0,0,TW,TH);
+  g.addColorStop(0,'rgba(255,255,255,.07)');g.addColorStop(.5,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(0,0,0,.18)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,TW,TH);
+  for(let i=0;i<TH;i+=3){ctx.fillStyle=i%6?'rgba(255,255,255,.012)':'rgba(0,0,0,.02)';ctx.fillRect(0,i,TW,1)}
+
+  // pattern panel (the loom)
+  guilloche(460,TW,60,600,22,.045);
+  const draw = DRAW[pat.id], C=CLIP;
+  ctx.save();rr(C.x,C.y,C.w,C.h,C.rad);ctx.clip();
+  if(place.id==='strip'){ctx.fillStyle=pal.p0;ctx.fillRect(C.x,C.y,C.w,C.h)}
+  // reveal order comes from layout(): shuttle rows, or stitched around the ring
+  for(let k=0;k<Math.min(revealed,TOTAL);k++){const p=CELLS[k];draw(p.x,p.y,den.cell,p.c,p.r)}
+  ctx.restore();
+  ctx.strokeStyle=pal.p3;ctx.lineWidth=2;ctx.globalAlpha=.55;
+  if(place.id==='strip'){rr(C.x+.5,C.y+.5,C.w-1,C.h-1,18);ctx.stroke()}
+  if(place.id==='frame'&&revealed>=TOTAL){const f=FRAME_IN;ctx.strokeRect(f.x+.5,f.y+.5,TW-2*f.x-1,TH-2*f.y-1)}
+  ctx.globalAlpha=1;
+  if(place.id==='full'){ // fade the weave out under the type side so it stays legible
+    const f=ctx.createLinearGradient(TW,0,TW*.2,0);
+    f.addColorStop(0,pal.card);f.addColorStop(.45,hexA(pal.card,.9));f.addColorStop(1,hexA(pal.card,0));
+    ctx.fillStyle=f;ctx.fillRect(0,0,TW,TH);
+  }
+
+  // type
+  // logo + tagline are a raised metal foil mesh on top; here we only paint the soft shadow it casts
+  ctx.direction='rtl';ctx.textAlign='right';ctx.fillStyle='rgba(0,0,0,.38)';
+  ctx.save();ctx.filter='blur(3px)';
+  ctx.font='700 92px "Reem Kufi"';ctx.fillText('وكالة',TW-INSET+2,145);
+  ctx.font='500 26px "IBM Plex Sans Arabic"';ctx.fillText('بطاقة تمشي معاك',TW-INSET,187);
+  ctx.restore();ctx.fillStyle=pal.ink;
+
+  // chip well (3D chip sits on top of this)
+  ctx.fillStyle='rgba(0,0,0,.28)';rr(TW-INSET-112,262,112,86,14);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=2;rr(TW-INSET-111,263,110,84,13);ctx.stroke();
+  // contactless mark beside the chip
+  {const ax=TW-INSET-150, ay=305;ctx.strokeStyle=pal.ink;ctx.globalAlpha=.75;ctx.lineCap='round';ctx.lineWidth=4;
+   for(let i=0;i<4;i++){ctx.beginPath();ctx.arc(ax-22,ay,8+i*8,-Math.PI/4,Math.PI/4);ctx.stroke()}ctx.globalAlpha=1}
+
+  ctx.font='500 34px "IBM Plex Sans Arabic"';ctx.fillStyle=pal.ink;
+  ctx.direction='ltr';ctx.textAlign='right';
+  ctx.fillText('٤٢٧٣   ••••   ••••   ١٩٦٢',TW-INSET,470);
+  ctx.direction='rtl';
+  ctx.font='600 34px "IBM Plex Sans Arabic"';ctx.fillText(nameText.trim()||'اسمك هنا',TW-INSET,560);
+  ctx.globalAlpha=.7;ctx.font='500 22px "IBM Plex Sans Arabic"';ctx.textAlign='left';ctx.direction='ltr';
+  ctx.fillText('١٠/٢٩',486,560);ctx.globalAlpha=1;
+}
+
+/* back of the card: drawn mirrored, because the back cap shares the front's UVs */
+function drawBack(){
+  ctx=bctx;
+  ctx.save();ctx.setTransform(-1,0,0,1,TW,0);
+  ctx.fillStyle=pal.card;ctx.fillRect(0,0,TW,TH);
+  const g=ctx.createLinearGradient(TW,0,0,TH);
+  g.addColorStop(0,'rgba(255,255,255,.06)');g.addColorStop(.5,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(0,0,0,.2)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,TW,TH);
+  for(let i=0;i<TH;i+=3){ctx.fillStyle=i%6?'rgba(255,255,255,.012)':'rgba(0,0,0,.02)';ctx.fillRect(0,i,TW,1)}
+
+  guilloche(0,TW,165,465,26,.05);
+  // magnetic stripe
+  const ms=ctx.createLinearGradient(0,52,0,150);ms.addColorStop(0,'#0a0a0c');ms.addColorStop(.5,'#1b1c20');ms.addColorStop(1,'#0a0a0c');
+  ctx.fillStyle=ms;ctx.fillRect(0,52,TW,98);
+
+  // signature strip with fine diagonal hatching
+  ctx.save();rr(56,192,560,78,10);ctx.clip();
+  ctx.fillStyle=pal.p3;ctx.fillRect(56,192,560,78);
+  ctx.strokeStyle=pal.p0;ctx.globalAlpha=.12;ctx.lineWidth=2;
+  for(let x=40;x<640;x+=12){ctx.beginPath();ctx.moveTo(x,192);ctx.lineTo(x+40,270);ctx.stroke()}
+  ctx.globalAlpha=1;
+  ctx.fillStyle=pal.p0;ctx.direction='rtl';ctx.textAlign='right';
+  ctx.font='500 34px "Reem Kufi"';ctx.fillText(nameText.trim()||'اسمك هنا',596,244);
+  ctx.restore();
+  // CVV
+  ctx.fillStyle='#F4F2EC';rr(632,192,112,78,10);ctx.fill();
+  ctx.fillStyle='#1a1a1a';ctx.direction='ltr';ctx.textAlign='center';ctx.font='600 30px "IBM Plex Sans Arabic"';ctx.fillText('٨٢٤',688,242);
+  ctx.fillStyle=pal.ink;ctx.globalAlpha=.6;ctx.font='500 17px "IBM Plex Sans Arabic"';ctx.direction='rtl';ctx.textAlign='right';
+  ctx.fillText('رمز الأمان',744,296);ctx.fillText('التوقيع',616,296);ctx.globalAlpha=1;
+
+  // hologram
+  ctx.save();rr(56,322,150,112,12);ctx.clip();
+  const h=ctx.createLinearGradient(56,322,206,434);
+  ['#b8f3ff','#f6c6ff','#fff3b0','#b6ffd9','#c7d2ff','#ffd1c1'].forEach((c,i,a)=>h.addColorStop(i/(a.length-1),c));
+  ctx.fillStyle=h;ctx.fillRect(56,322,150,112);
+  ctx.globalAlpha=.35;star(131,378,40,pal.p0);ctx.globalAlpha=.5;star(131,378,22,'#ffffff');ctx.globalAlpha=1;
+  ctx.restore();
+
+  // fine print
+  ctx.fillStyle=pal.ink;ctx.direction='rtl';ctx.textAlign='right';
+  ctx.save();ctx.filter='blur(2px)';ctx.fillStyle='rgba(0,0,0,.38)';ctx.font='700 46px "Reem Kufi"';ctx.fillText('وكالة',TW-55,373);ctx.restore();
+  ctx.globalAlpha=.72;ctx.font='500 17px "IBM Plex Sans Arabic"';
+  ctx.fillText('البطاقة دي صادرة من وكالة. لو لقيتها رجّعها لأقرب فرع.',TW-56,408);
+  ctx.fillText('خدمة العملاء ٢٤ ساعة',TW-56,438);ctx.globalAlpha=1;
+
+  // cartouche: the Pharaonic name ring, holding the card tier
+  ctx.save();ctx.strokeStyle=pal.p3;ctx.lineWidth=4;ctx.globalAlpha=.85;
+  rr(236,326,260,100,50);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(508,330);ctx.lineTo(508,422);ctx.stroke();
+  ctx.lineWidth=1.5;ctx.globalAlpha=.4;rr(246,336,240,80,40);ctx.stroke();
+  ctx.globalAlpha=1;ctx.fillStyle=pal.ink;ctx.direction='rtl';ctx.textAlign='center';
+  ctx.font='700 32px "Reem Kufi"';ctx.fillText('بطاقة الوكالة',366,378);
+  ctx.globalAlpha=.7;ctx.font='500 17px "IBM Plex Sans Arabic"';ctx.fillText('عضو منذ ٢٠٢٦',366,406);ctx.restore();
+  // serial + origin line
+  ctx.save();ctx.fillStyle=pal.ink;ctx.globalAlpha=.5;ctx.direction='rtl';ctx.textAlign='right';
+  ctx.font='500 15px "IBM Plex Sans Arabic"';ctx.fillText('صنع في مصر  ·  رقم الإصدار ٠٠٢٤٧٣  ·  صالحة حتى ١٠/٢٩',TW-56,464);ctx.restore();
+  // woven band along the bottom, same craft as the front
+  const s=Math.round(den.cell*.72), bx=56, by=480, bw=TW-112, cols=Math.floor(bw/s), rows=s>40?2:3;
+  const ox=bx+(bw-cols*s)/2;
+  ctx.save();rr(bx,by,bw,rows*s+12,14);ctx.clip();ctx.fillStyle=pal.p0;ctx.fillRect(bx,by,bw,rows*s+12);
+  const draw=DRAW[pat.id];
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)draw(ox+c*s,by+6+r*s,s,c,r);
+  ctx.restore();
+  ctx.strokeStyle=pal.p3;ctx.globalAlpha=.55;ctx.lineWidth=2;rr(bx+.5,by+.5,bw-1,rows*s+11,14);ctx.stroke();ctx.globalAlpha=1;
+
+  ctx.restore();
+  ctx=fctx;
+}
+
+/* ---------- three.js scene ---------- */
+const stage=document.getElementById('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+stage.prepend(renderer.domElement);
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(32,1,.1,100);camera.position.set(0,0,7.4);
+
+// studio environment: a few soft boxes baked into a PMREM env map
+const envScene=new THREE.Scene();envScene.background=new THREE.Color('#1a1d22');
+const boxMat=c=>new THREE.MeshBasicMaterial({color:new THREE.Color(c),side:THREE.DoubleSide});
+const addBox=(w,h,pos,rot,c)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),boxMat(c));m.position.set(...pos);m.lookAt(0,0,0);envScene.add(m)};
+addBox(10,4,[0,6,3],0,'#ffffff');
+addBox(2,8,[-6,0,2],0,'#d8e6ff');
+addBox(2,8,[6,1,1],0,'#fff1dc');
+addBox(8,2,[0,-5,4],0,'#55606e');
+addBox(3,.5,[2.5,2.5,6],0,'#ffffff'); // small hot strip for crisp glints on the chip and clearcoat
+addBox(.6,3,[-3,-1,6],0,'#ffe2b0');
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(envScene,.04).texture;
+
+const key=new THREE.DirectionalLight('#ffffff',.6);key.position.set(-3,4,5);scene.add(key);
+
+// card body: rounded rect shape, extruded with a bevel
+const W=3.4,H=2.145,R=.17;
+const shape=new THREE.Shape();
+shape.moveTo(-W/2+R,-H/2);shape.lineTo(W/2-R,-H/2);shape.quadraticCurveTo(W/2,-H/2,W/2,-H/2+R);
+shape.lineTo(W/2,H/2-R);shape.quadraticCurveTo(W/2,H/2,W/2-R,H/2);shape.lineTo(-W/2+R,H/2);
+shape.quadraticCurveTo(-W/2,H/2,-W/2,H/2-R);shape.lineTo(-W/2,-H/2+R);shape.quadraticCurveTo(-W/2,-H/2,-W/2+R,-H/2);
+const geo=new THREE.ExtrudeGeometry(shape,{depth:.035,bevelEnabled:true,bevelThickness:.012,bevelSize:.012,bevelSegments:5,curveSegments:16});
+geo.center();
+// remap UVs of the caps to 0..1 across the card
+{const p=geo.attributes.position,uv=geo.attributes.uv;geo.computeBoundingBox();const b=geo.boundingBox;
+ for(let i=0;i<p.count;i++){uv.setXY(i,(p.getX(i)-b.min.x)/(b.max.x-b.min.x),(p.getY(i)-b.min.y)/(b.max.y-b.min.y))}uv.needsUpdate=true}
+
+const tex=new THREE.CanvasTexture(face);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+const faceMat=new THREE.MeshPhysicalMaterial({map:tex,metalness:.55,roughness:.38,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.1});
+const sideMat=new THREE.MeshPhysicalMaterial({color:pal.side,metalness:1,roughness:.28,envMapIntensity:1.2});
+const backTex=new THREE.CanvasTexture(back);backTex.encoding=THREE.sRGBEncoding;backTex.anisotropy=tex.anisotropy;
+const backMat=new THREE.MeshPhysicalMaterial({map:backTex,metalness:.5,roughness:.42,clearcoat:1,clearcoatRoughness:.16,envMapIntensity:1.1});
+// ExtrudeGeometry puts both caps in group 0; split it so the back cap gets its own material
+{const g0=geo.groups.find(g=>g.materialIndex===0),half=g0.count/2,firstIsBack=geo.attributes.position.getZ(g0.start)<0;
+ geo.groups=geo.groups.filter(g=>g!==g0);
+ geo.addGroup(g0.start,half,firstIsBack?2:0);geo.addGroup(g0.start+half,half,firstIsBack?0:2);}
+const card=new THREE.Mesh(geo,[faceMat,sideMat,backMat]);
+
+// EMV chip: rounded plate with engraved contact pads, brushed metal, bump-mapped grooves.
+// Metal follows the palette: gold for faience, rose gold for copper, palladium for tally.
+const CHIP_TONES={gold:['#FFF0B8','#D9A93F','#F6D77E','#A87720','#E9C463'],
+  rose:['#FBE0CF','#C88A6B','#F0C2A6','#94583F','#DDA486'],silver:['#FAFBFC','#AAB1BA','#E6E9ED','#7C838C','#CED3D9']};
+function rrg(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function chipGrooves(g){ // contact layout on a 512x388 plate
+  rrg(g,24,24,464,340,44);g.stroke();
+  rrg(g,184,124,144,140,34);g.stroke();
+  g.beginPath();
+  g.moveTo(184,24);g.lineTo(184,124);g.moveTo(184,264);g.lineTo(184,364);
+  g.moveTo(328,24);g.lineTo(328,124);g.moveTo(328,264);g.lineTo(328,364);
+  g.moveTo(24,140);g.lineTo(184,140);g.moveTo(24,248);g.lineTo(184,248);
+  g.moveTo(328,140);g.lineTo(488,140);g.moveTo(328,248);g.lineTo(488,248);
+  g.moveTo(256,24);g.lineTo(256,124);g.moveTo(256,264);g.lineTo(256,364);
+  g.stroke();
+  rrg(g,222,162,68,64,18);g.stroke();}
+function chipTexture(kind){const t=CHIP_TONES[kind],c=document.createElement('canvas');c.width=512;c.height=388;const g=c.getContext('2d');
+  const lg=g.createLinearGradient(0,0,512,388);t.forEach((col,i)=>lg.addColorStop(i/(t.length-1),col));g.fillStyle=lg;g.fillRect(0,0,512,388);
+  const rg=g.createRadialGradient(160,110,10,160,110,320);rg.addColorStop(0,'rgba(255,255,255,.35)');rg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=rg;g.fillRect(0,0,512,388);
+  for(let y=0;y<388;y+=2){g.fillStyle=Math.random()<.5?`rgba(255,255,255,${(Math.random()*.09).toFixed(3)})`:`rgba(0,0,0,${(Math.random()*.08).toFixed(3)})`;g.fillRect(0,y,512,1+Math.random())}
+  g.lineJoin='round';g.lineCap='round';
+  g.save();g.translate(2.5,2.5);g.strokeStyle='rgba(255,255,255,.6)';g.lineWidth=3;chipGrooves(g);g.restore();
+  g.strokeStyle=hexA(t[3],.95);g.lineWidth=8;chipGrooves(g);
+  g.strokeStyle='rgba(0,0,0,.35)';g.lineWidth=3;chipGrooves(g);
+  const tx=new THREE.CanvasTexture(c);tx.encoding=THREE.sRGBEncoding;tx.anisotropy=8;return tx}
+const bumpC=document.createElement('canvas');bumpC.width=512;bumpC.height=388;
+{const g=bumpC.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,512,388);g.filter='blur(2px)';g.strokeStyle='#000';g.lineWidth=11;g.lineJoin='round';chipGrooves(g);
+ g.filter='none';for(let y=0;y<388;y+=2){g.fillStyle=`rgba(0,0,0,${(Math.random()*.06).toFixed(3)})`;g.fillRect(0,y,512,1)}}
+const chipBump=new THREE.CanvasTexture(bumpC);
+const chipMaps={gold:chipTexture('gold'),rose:chipTexture('rose'),silver:chipTexture('silver')};
+const CW=.33,CH=.25,CR=.04,cs=new THREE.Shape();
+cs.moveTo(-CW/2+CR,-CH/2);cs.lineTo(CW/2-CR,-CH/2);cs.quadraticCurveTo(CW/2,-CH/2,CW/2,-CH/2+CR);cs.lineTo(CW/2,CH/2-CR);
+cs.quadraticCurveTo(CW/2,CH/2,CW/2-CR,CH/2);cs.lineTo(-CW/2+CR,CH/2);cs.quadraticCurveTo(-CW/2,CH/2,-CW/2,CH/2-CR);
+cs.lineTo(-CW/2,-CH/2+CR);cs.quadraticCurveTo(-CW/2,-CH/2,-CW/2+CR,-CH/2);
+const chipGeo=new THREE.ExtrudeGeometry(cs,{depth:.004,bevelEnabled:true,bevelThickness:.003,bevelSize:.003,bevelSegments:3,curveSegments:10});
+chipGeo.center();
+{const p=chipGeo.attributes.position,uv=chipGeo.attributes.uv;chipGeo.computeBoundingBox();const b=chipGeo.boundingBox;
+ for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)-b.min.x)/(b.max.x-b.min.x),(p.getY(i)-b.min.y)/(b.max.y-b.min.y));uv.needsUpdate=true}
+const chipMat=new THREE.MeshPhysicalMaterial({map:chipMaps[pal.metal],bumpMap:chipBump,bumpScale:.012,metalness:1,roughness:.24,
+  clearcoat:.5,clearcoatRoughness:.18,envMapIntensity:1.8});
+const chipEdge=new THREE.MeshPhysicalMaterial({color:CHIP_TONES[pal.metal][3],metalness:1,roughness:.3,envMapIntensity:1.6});
+const chip=new THREE.Mesh(chipGeo,[chipMat,chipEdge]);
+function setChip(){chipMat.map=chipMaps[pal.metal];chipEdge.color.set(CHIP_TONES[pal.metal][3]);chipMat.needsUpdate=true}
+const toWorld=(px,py)=>[(px/TW-.5)*W,(.5-py/TH)*H];
+chipRef=chip;layout();
+card.add(chip);
+
+/* ---------- metal foil logo (front + back) ----------
+   Text is drawn to an alpha canvas (shape) and a blurred twin (bump), then put on a thin
+   metal plane just above the surface, so it reflects the studio and flashes as you tilt. */
+const mkCv=()=>{const c=document.createElement('canvas');c.width=TW;c.height=TH;return c};
+const foilFA=mkCv(),foilFB=mkCv(),foilBA=mkCv(),foilBB=mkCv();
+const tFA=new THREE.CanvasTexture(foilFA),tFB=new THREE.CanvasTexture(foilFB),tBA=new THREE.CanvasTexture(foilBA),tBB=new THREE.CanvasTexture(foilBB);
+const mkFoil=(a,b)=>new THREE.MeshPhysicalMaterial({color:'#E9C463',metalness:1,roughness:.14,clearcoat:.5,clearcoatRoughness:.08,
+  alphaMap:a,bumpMap:b,bumpScale:.025,transparent:true,depthWrite:false,envMapIntensity:2.4});
+const foilFront=mkFoil(tFA,tFB),foilBack=mkFoil(tBA,tBB);
+const foilF=new THREE.Mesh(new THREE.PlaneGeometry(W,H),foilFront);foilF.position.z=.031;card.add(foilF);
+const foilB=new THREE.Mesh(new THREE.PlaneGeometry(W,H),foilBack);foilB.position.z=-.031;foilB.rotation.y=Math.PI;card.add(foilB);
+function drawFoil(){
+  const paint=(cv,blur,fn)=>{const g=cv.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,TW,TH);g.filter=blur?`blur(${blur}px)`:'none';
+    g.fillStyle='#fff';g.direction='rtl';g.textAlign='right';fn(g);g.filter='none'};
+  const front=g=>{g.font='700 92px "Reem Kufi"';g.fillText('وكالة',TW-INSET,140);g.font='500 26px "IBM Plex Sans Arabic"';g.fillText('بطاقة تمشي معاك',TW-INSET-2,184)};
+  const backF=g=>{g.font='700 46px "Reem Kufi"';g.fillText('وكالة',TW-56,370)};
+  paint(foilFA,0,front);paint(foilFB,3,front);paint(foilBA,0,backF);paint(foilBB,2,backF);
+  [tFA,tFB,tBA,tBB].forEach(t=>t.needsUpdate=true);
+  const tone=CHIP_TONES[pal.metal][4];foilFront.color.set(tone);foilBack.color.set(tone)}
+
+/* ---------- holographic sticker on the back ----------
+   A small shader: hue shifts with viewing angle and position, with a stamped star knocked into it. */
+const holoC=document.createElement('canvas');holoC.width=300;holoC.height=224;
+{const g=holoC.getContext('2d');g.fillStyle='rgb(0,0,0)';rrg(g,0,0,300,224,24);g.fill();
+ g.fillStyle='rgb(255,0,0)';const cx=150,cy=112;
+ for(const a of [0,Math.PI/4]){g.save();g.translate(cx,cy);g.rotate(a);g.fillRect(-56,-56,112,112);g.restore()}
+ g.fillStyle='rgb(0,0,0)';for(const a of [0,Math.PI/4]){g.save();g.translate(cx,cy);g.rotate(a);g.fillRect(-30,-30,60,60);g.restore()}
+ g.strokeStyle='rgb(150,0,0)';g.lineWidth=2;for(let i=1;i<6;i++){g.beginPath();g.arc(cx,cy,64+i*12,0,Math.PI*2);g.stroke()}}
+const holoMat=new THREE.ShaderMaterial({transparent:true,uniforms:{t:{value:0},mask:{value:new THREE.CanvasTexture(holoC)}},
+  vertexShader:`varying vec2 vUv;varying float vF;void main(){vUv=uv;vec4 wp=modelMatrix*vec4(position,1.);
+    vec3 n=normalize(mat3(modelMatrix)*normal);vF=dot(n,normalize(cameraPosition-wp.xyz));gl_Position=projectionMatrix*viewMatrix*wp;}`,
+  fragmentShader:`uniform float t;uniform sampler2D mask;varying vec2 vUv;varying float vF;
+    vec3 hue(float h){return clamp(abs(mod(h*6.+vec3(0.,4.,2.),6.)-3.)-1.,0.,1.);}
+    void main(){vec4 m=texture2D(mask,vUv);float h=fract(vUv.x*.7+vUv.y*.45+vF*2.4+t*.05);
+      vec3 c=mix(vec3(1.),hue(h),.6);c*=.82+.18*sin((vUv.x-vUv.y)*70.+vF*24.);c=mix(c,c*.5,m.r);
+      gl_FragColor=vec4(c,m.a);}`});
+const holo=new THREE.Mesh(new THREE.PlaneGeometry(150/TW*W,112/TH*H),holoMat);
+holo.position.set(-(131/TW-.5)*W,(.5-378/TH)*H,-.0315);holo.rotation.y=Math.PI;card.add(holo);
+
+// soft diagonal light ray that sweeps the whole card every few seconds (additive overlay, clipped to the card shape)
+const sheenMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  uniforms:{pos:{value:-1},amt:{value:0},size:{value:new THREE.Vector2(W,H)},rad:{value:R}},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform float pos,amt,rad;uniform vec2 size;varying vec2 vUv;
+    void main(){vec2 p=(vUv-.5)*size;vec2 q=abs(p)-(size*.5-rad);
+      float sd=length(max(q,0.))+min(max(q.x,q.y),0.)-rad;float mask=1.-smoothstep(-.01,0.,sd);
+      float d=(vUv.x*size.x+vUv.y*size.y*.75)/(size.x+size.y*.75);
+      float core=exp(-pow((d-pos)/.07,2.)), haze=exp(-pow((d-pos)/.2,2.));
+      vec3 col=vec3(1.,.96,.88)*(core*.11+haze*.05)*amt;
+      gl_FragColor=vec4(col,1.)*mask;}`});
+const sheenF=new THREE.Mesh(new THREE.PlaneGeometry(W,H),sheenMat);sheenF.position.z=.0325;card.add(sheenF);
+const sheenB=new THREE.Mesh(new THREE.PlaneGeometry(W,H),sheenMat);sheenB.position.z=-.0325;sheenB.rotation.y=Math.PI;card.add(sheenB);
+
+const group=new THREE.Group();group.add(card);scene.add(group);
+
+/* ---------- flying pattern tiles ----------
+   One InstancedMesh: every cell is a small metal tile that samples its own square of an atlas
+   (the full pattern), flies in from a swarm, and is baked into the face texture when it lands. */
+const atlas=document.createElement('canvas');atlas.width=TW;atlas.height=TH;
+const atlasTex=new THREE.CanvasTexture(atlas);atlasTex.encoding=THREE.sRGBEncoding;
+function drawAtlas(){const prev=ctx;ctx=atlas.getContext('2d');ctx.clearRect(0,0,TW,TH);
+  const d=DRAW[pat.id];for(const p of CELLS)d(p.x,p.y,den.cell,p.c,p.r);
+  if(place.id==='full'){const f=ctx.createLinearGradient(TW,0,TW*.2,0);
+    f.addColorStop(0,pal.card);f.addColorStop(.45,hexA(pal.card,.9));f.addColorStop(1,hexA(pal.card,0));ctx.fillStyle=f;ctx.fillRect(0,0,TW,TH)}
+  ctx=prev;atlasTex.needsUpdate=true}
+const MAXT=700;
+const tileGeo=new THREE.BoxGeometry(1,1,.12);
+const uvRect=new THREE.InstancedBufferAttribute(new Float32Array(MAXT*4),4);tileGeo.setAttribute('uvRect',uvRect);
+const tileMat=new THREE.MeshStandardMaterial({map:atlasTex,metalness:.4,roughness:.35,envMapIntensity:1.3});
+tileMat.onBeforeCompile=sh=>{sh.vertexShader='attribute vec4 uvRect;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\n  vUv = uvRect.xy + vUv*uvRect.zw;')};
+const tiles=new THREE.InstancedMesh(tileGeo,tileMat,MAXT);tiles.count=0;tiles.frustumCulled=false;card.add(tiles);
+const dummy=new THREE.Object3D();
+const DUR=.8;let SPAN=1.6,tdata=[];
+function prepTiles(){drawAtlas();SPAN=Math.min(2.4,Math.max(1.2,TOTAL/90));const s=den.cell;
+  tdata=CELLS.map((p,k)=>{const x0=Math.max(0,p.x),y0=Math.max(0,p.y),x1=Math.min(TW,p.x+s),y1=Math.min(TH,p.y+s);
+    uvRect.setXYZW(k,x0/TW,1-y1/TH,(x1-x0)/TW,(y1-y0)/TH);
+    const [tx,ty]=toWorld((x0+x1)/2,(y0+y1)/2),a=Math.random()*Math.PI*2,rad=.5+Math.random()*1.5;
+    return {to:new THREE.Vector3(tx,ty,.045),from:new THREE.Vector3(tx+Math.cos(a)*rad,ty+Math.sin(a)*rad*.7,1.3+Math.random()*1.9),
+      w:(x1-x0)/TW*W,h:(y1-y0)/TH*H,start:k/Math.max(1,TOTAL)*SPAN,
+      rx:(Math.random()-.5)*6,ry:(Math.random()-.5)*6,rz:(Math.random()-.5)*4}});
+  uvRect.needsUpdate=true;tiles.count=Math.min(TOTAL,MAXT)}
+function updateTiles(el){
+  for(let k=0;k<tiles.count;k++){const d=tdata[k],p=(el-d.start)/DUR;
+    if(p<=0||p>=1){dummy.scale.set(0,0,0);dummy.position.set(0,0,0)}
+    else{const e=1-Math.pow(1-p,3);
+      dummy.position.lerpVectors(d.from,d.to,e);dummy.position.z+=Math.sin(p*Math.PI)*.35;
+      dummy.rotation.set(d.rx*(1-e),d.ry*(1-e),d.rz*(1-e));
+      const sc=.35+.65*e;dummy.scale.set(d.w*sc,d.h*sc,.25)}
+    dummy.updateMatrix();tiles.setMatrixAt(k,dummy.matrix)}
+  tiles.instanceMatrix.needsUpdate=true}
+
+// landing sparks: small diamonds in the palette colours that pop off each tile and fade
+const DMAX=1200,dPos=new Float32Array(DMAX*3),dCol=new Float32Array(DMAX*3),dVel=new Float32Array(DMAX*3),dLife=new Float32Array(DMAX);
+const dGeo=new THREE.BufferGeometry();
+dGeo.setAttribute('position',new THREE.BufferAttribute(dPos,3));dGeo.setAttribute('color',new THREE.BufferAttribute(dCol,3));
+dGeo.setAttribute('life',new THREE.BufferAttribute(dLife,1));
+const dust=new THREE.Points(dGeo,new THREE.ShaderMaterial({vertexColors:true,transparent:true,depthWrite:false,
+  uniforms:{uPR:{value:renderer.getPixelRatio()}},
+  vertexShader:`attribute float life;uniform float uPR;varying vec3 vC;varying float vL;
+    void main(){vC=color;vL=clamp(life,0.,1.);vec4 mv=modelViewMatrix*vec4(position,1.);
+      gl_PointSize=(4.+16.*vL)*(5.0/-mv.z)*uPR;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`varying vec3 vC;varying float vL;
+    void main(){vec2 d=abs(gl_PointCoord-.5);if(d.x+d.y>.5||vL<=0.)discard;gl_FragColor=vec4(vC,vL);}`}));
+dust.frustumCulled=false;card.add(dust);
+let dHead=0;const tmpC=new THREE.Color();
+function burst(d){const cols=[pal.p1,pal.p2,pal.p3];
+  for(let i=0;i<3;i++){const j=dHead++%DMAX;
+    dPos[j*3]=d.to.x+(Math.random()-.5)*d.w;dPos[j*3+1]=d.to.y+(Math.random()-.5)*d.h;dPos[j*3+2]=.06;
+    dVel[j*3]=(Math.random()-.5)*.9;dVel[j*3+1]=(Math.random()-.5)*.9;dVel[j*3+2]=.3+Math.random()*.8;
+    dLife[j]=1;tmpC.set(cols[i]);dCol[j*3]=tmpC.r;dCol[j*3+1]=tmpC.g;dCol[j*3+2]=tmpC.b}}
+let dustAlive=false;
+function updateDust(dt){let any=false;
+  for(let j=0;j<DMAX;j++){if(dLife[j]<=0)continue;any=true;dLife[j]-=dt*1.5;
+    for(let a=0;a<3;a++){dPos[j*3+a]+=dVel[j*3+a]*dt;dVel[j*3+a]*=.95}}
+  if(any||dustAlive){dGeo.attributes.position.needsUpdate=true;dGeo.attributes.life.needsUpdate=true;dGeo.attributes.color.needsUpdate=true}
+  dustAlive=any}
+
+// soft contact shadow
+// two stacked gaussian-ish shadows: a wide ambient haze and a softer core, both breathing with the float
+function softTex(peak){const c=document.createElement('canvas');c.width=c.height=256;
+  const s=c.getContext('2d'),g=s.createRadialGradient(128,128,0,128,128,128);
+  for(let i=0;i<=16;i++){const t=i/16;g.addColorStop(t,`rgba(12,16,22,${(peak*Math.exp(-t*t*4.5)*(1-t*t)).toFixed(4)})`)}
+  s.fillStyle=g;s.fillRect(0,0,256,256);return new THREE.CanvasTexture(c)}
+const mkShadow=(w,d,peak)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),
+  new THREE.MeshBasicMaterial({map:softTex(peak),transparent:true,depthWrite:false}));
+  m.rotation.x=-Math.PI/2.15;m.position.set(0,-1.9,-.3);scene.add(m);return m};
+const shadowWide=mkShadow(6.4,2.4,.16), shadowCore=mkShadow(3.8,.9,.16);
+
+function resize(){const r=stage.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;
+  camera.position.z = r.width/r.height<1 ? 7.4/(r.width/r.height)*.9 : 7.4; camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stage);resize();
+
+/* ---------- interaction ---------- */
+// drag to spin (with momentum), then settle on the nearest face; small hover tilt when idle
+let rotY=0,velY=0,rotX=0,dragging=false,lastX=0,lastY=0,snapTo=0,hx=0,hy=0,chx=0,chy=0;
+stage.addEventListener('pointerdown',e=>{dragging=true;try{stage.setPointerCapture(e.pointerId)}catch(_){}
+  lastX=e.clientX;lastY=e.clientY;velY=0;snapTo=null;hx=hy=0;stage.classList.add('dragging')});
+stage.addEventListener('pointermove',e=>{const r=stage.getBoundingClientRect();
+  if(dragging){const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;
+    const d=dx/r.width*Math.PI*1.6;rotY+=d;velY=d;rotX=Math.max(-.5,Math.min(.5,rotX+dy/r.height*1.4))}
+  else if(e.pointerType==='mouse'){hx=((e.clientX-r.left)/r.width-.5)*.45;hy=((e.clientY-r.top)/r.height-.5)*.35}});
+const endDrag=()=>{if(!dragging)return;dragging=false;stage.classList.remove('dragging');if(reduce){snapTo=Math.round(rotY/Math.PI)*Math.PI;rotY=snapTo;velY=0}};
+stage.addEventListener('pointerup',endDrag);stage.addEventListener('pointercancel',endDrag);
+stage.addEventListener('pointerleave',()=>{hx=hy=0});
+function flip(dir=1){const base=snapTo??Math.round(rotY/Math.PI)*Math.PI;snapTo=base+dir*Math.PI;velY=0;if(reduce)rotY=snapTo}
+stage.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){flip(-1);e.preventDefault()}if(e.key==='ArrowRight'){flip(1);e.preventDefault()}});
+
+/* ---------- weave animation ---------- */
+let revealed=0, weaveStart=0, weaving=false;
+const WEAVE_MS=1400;
+function weave(){ drawBack();backTex.needsUpdate=true;drawFoil();
+  if(reduce){revealed=TOTAL;drawFace(revealed);tex.needsUpdate=true;return}
+  revealed=0;prepTiles();weaveStart=performance.now();weaving=true;
+  // bring the front into view so you can watch it build
+  if(!dragging&&Math.cos(rotY)<0){snapTo=Math.round(rotY/(2*Math.PI))*2*Math.PI;velY=0}}
+function redraw(){drawFace(weaving?revealed:TOTAL);tex.needsUpdate=true;drawBack();backTex.needsUpdate=true}
+
+let visible=true;
+new IntersectionObserver(([e])=>{visible=e.isIntersecting}).observe(stage);
+const t0=performance.now();
+const sideEl=document.getElementById('tagSide');
+function frame(now){
+  requestAnimationFrame(frame);
+  if(!visible)return;
+  const dt=Math.min(.05,(now-(frame.last||now))/1000);frame.last=now;
+  if(weaving){const el=(now-weaveStart)/1000;
+    const n=el<DUR?0:Math.min(TOTAL,Math.floor((el-DUR)*TOTAL/SPAN)+1);
+    if(n!==revealed){for(let k=revealed;k<n;k++)burst(tdata[k]);revealed=n;drawFace(revealed);tex.needsUpdate=true}
+    updateTiles(el);
+    if(revealed>=TOTAL){weaving=false;tiles.count=0}}
+  updateDust(dt);
+  const tt=(now-t0)/1000;
+  holoMat.uniforms.t.value=tt;
+  {const ph=((tt-2)%6.5)/2.2;
+   if(!reduce&&tt>2&&ph<1){const e=ph<.5?2*ph*ph:1-Math.pow(-2*ph+2,2)/2;
+     sheenMat.uniforms.pos.value=-.35+1.7*e;sheenMat.uniforms.amt.value=Math.sin(ph*Math.PI)}
+   else sheenMat.uniforms.amt.value=0}
+  const t=(now-t0)/1000;
+  if(!dragging){
+    if(snapTo===null){rotY+=velY;velY*=.94;if(Math.abs(velY)<.004){snapTo=Math.round(rotY/Math.PI)*Math.PI}}
+    else rotY+=(snapTo-rotY)*.09;
+    rotX+=(0-rotX)*.08;
+  }
+  chx+=(hx-chx)*.08;chy+=(hy-chy)*.08;
+  const intro=reduce?1:Math.min(1,t/1.2), e=1-Math.pow(1-intro,3);
+  const idle=(reduce||dragging)?0:1;
+  group.rotation.y = rotY + chx + (1-e)*-1.1 + idle*Math.sin(t*.6)*.06;
+  group.rotation.x = rotX + chy*.7 - .12 + idle*Math.sin(t*.8)*.03;
+  const side=Math.cos(group.rotation.y)>=0?'الوش':'الضهر';
+  if(sideEl.textContent!==side)sideEl.textContent=side;
+  group.position.y = reduce?0:Math.sin(t*1.1)*.05;
+  {const lift=group.position.y;shadowCore.material.opacity=1-lift*4;shadowWide.material.opacity=1-lift*1.5;
+   shadowCore.scale.set(1+lift*.8,1+lift*.8,1)}
+  renderer.render(scene,camera);
+}
+
+/* ---------- UI ---------- */
+function setTags(){document.getElementById('tagPal').textContent=pal.name;document.getElementById('tagPat').textContent=pat.name;
+  document.documentElement.style.setProperty('--glow',pal.glow)}
+
+// hand-cut edges: every button gets its own torn polygon and a slight lean, so no two match
+let seed=7;
+function torn(){let s=(seed++)*7919;const rnd=()=>{s=(s*9301+49297)%233280;return s/233280};
+  const n=4+Math.floor(rnd()*3),pts=[];
+  for(let i=0;i<=n;i++)pts.push(`${(i/n*100).toFixed(1)}% ${(rnd()*8).toFixed(1)}%`);
+  pts.push(`${(99+rnd()).toFixed(1)}% ${(35+rnd()*30).toFixed(1)}%`);
+  for(let i=n;i>=0;i--)pts.push(`${(i/n*100).toFixed(1)}% ${(92+rnd()*8).toFixed(1)}%`);
+  pts.push(`${rnd().toFixed(1)}% ${(35+rnd()*30).toFixed(1)}%`);
+  return {clip:`polygon(${pts.join(',')})`,tilt:((rnd()-.5)*1.8).toFixed(2)+'deg'}}
+function hand(el){const t=torn();el.style.setProperty('--torn',t.clip);el.style.setProperty('--tilt',t.tilt)}
+
+// little live icons, drawn with the same pattern code and current palette
+function paintIcon(cv,fn){const prev=ctx;ctx=cv.getContext('2d');ctx.clearRect(0,0,44,44);fn();ctx=prev}
+const ICONS={
+  pattern:v=>{ctx.save();rr(0,0,44,44,9);ctx.clip();for(let r=0;r<2;r++)for(let c=0;c<2;c++)DRAW[v.id](c*22,r*22,22,c,r);ctx.restore()},
+  density:v=>{ctx.fillStyle=pal.p0;rr(0,0,44,44,9);ctx.fill();const n={big:2,mid:3,fine:4}[v.id],g=36/n;ctx.fillStyle=pal.p1;
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++){const x=4+c*g+g/2,y=4+r*g+g/2,d=g*.34;ctx.beginPath();ctx.moveTo(x,y-d);ctx.lineTo(x+d,y);ctx.lineTo(x,y+d);ctx.lineTo(x-d,y);ctx.fill()}},
+  placement:v=>{ctx.fillStyle=pal.card;rr(1,8,42,28,5);ctx.fill();ctx.save();rr(1,8,42,28,5);ctx.clip();ctx.fillStyle=pal.p1;
+    if(v.id==='strip')ctx.fillRect(4,11,16,22);
+    if(v.id==='full'){ctx.fillRect(1,8,42,28);const f=ctx.createLinearGradient(43,0,10,0);f.addColorStop(0,pal.card);f.addColorStop(1,hexA(pal.card,0));ctx.fillStyle=f;ctx.fillRect(1,8,42,28)}
+    if(v.id==='frame'){ctx.fillRect(1,8,42,28);ctx.fillStyle=pal.card;ctx.fillRect(6,13,32,18)}
+    ctx.restore()},
+  palette:v=>{[v.card,v.p1,v.p2,v.p3].forEach((c,i)=>{ctx.fillStyle=c;ctx.fillRect((i%2)*22,Math.floor(i/2)*22,22,22)});
+    ctx.globalCompositeOperation='destination-in';rr(0,0,44,44,9);ctx.fill();ctx.globalCompositeOperation='source-over'}
+};
+const icons=[];const paintIcons=()=>icons.forEach(f=>f());
+function build(id,items,kind,get,set){const box=document.getElementById(id);
+  items.forEach(v=>{const b=document.createElement('button');b.type='button';b.className='pick';hand(b);
+    const cv=document.createElement('canvas');cv.width=cv.height=44;cv.className='ico';cv.setAttribute('aria-hidden','true');
+    const sp=document.createElement('span');sp.textContent=v.name;b.append(cv,sp);
+    icons.push(()=>paintIcon(cv,()=>ICONS[kind](v)));
+    b.setAttribute('aria-pressed',get()===v);
+    b.onclick=()=>{set(v);[...box.children].forEach(x=>x.setAttribute('aria-pressed',x===b))};box.append(b)})}
+build('patterns',PATTERNS,'pattern',()=>pat,v=>{pat=v;setTags();weave()});
+build('density',DENSITY,'density',()=>den,v=>{den=v;layout();weave()});
+build('placement',PLACEMENT,'placement',()=>place,v=>{place=v;layout();weave()});
+build('palettes',PALETTES,'palette',()=>pal,v=>{pal=v;sideMat.color.set(v.side);setChip();setTags();paintIcons();weave()});
+document.querySelectorAll('.btn').forEach(hand);
+paintIcons();setTags();
+
+document.getElementById('nameInput').addEventListener('input',e=>{nameText=e.target.value;redraw()});
+document.getElementById('reweaveBtn').onclick=weave;
+document.getElementById('flipBtn').onclick=()=>flip(1);
+
+const shot=document.getElementById('shot');
+document.getElementById('snapBtn').onclick=()=>{renderer.render(scene,camera);
+  document.getElementById('shotImg').src=renderer.domElement.toDataURL('image/png');shot.hidden=false;document.getElementById('shotClose').focus()};
+document.getElementById('shotClose').onclick=()=>{shot.hidden=true;document.getElementById('snapBtn').focus()};
+shot.addEventListener('click',e=>{if(e.target===shot)shot.hidden=true});
+addEventListener('keydown',e=>{if(e.key==='Escape')shot.hidden=true});
+
+// fonts must be ready before painting text onto the canvas
+try{await Promise.all([document.fonts.load('700 92px "Reem Kufi"'),document.fonts.load('500 30px "IBM Plex Sans Arabic"'),document.fonts.load('600 30px "IBM Plex Sans Arabic"')])}catch(e){}
+drawFace(0);tex.needsUpdate=true;weave();
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>

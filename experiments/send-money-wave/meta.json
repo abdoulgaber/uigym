@@ -1,0 +1,13 @@
+{
+  "title": "Send money wave",
+  "type": "interaction",
+  "summary": "Hold to send, the amount counts up, then a wave bends the review into the receipt.",
+  "date": "2026-12-24",
+  "tags": [
+    "fintech",
+    "hold to confirm",
+    "WebGL",
+    "Arabic",
+    "receipt"
+  ]
+}

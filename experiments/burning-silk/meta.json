@@ -1,0 +1,13 @@
+{
+  "title": "Burning silk",
+  "type": "interaction",
+  "summary": "Take a match, strike it on the box and burn through a web of silk until the landscape behind it shows.",
+  "date": "2026-11-01",
+  "tags": [
+    "three.js",
+    "shader",
+    "physics",
+    "fire",
+    "intro"
+  ]
+}
