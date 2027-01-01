@@ -1,0 +1,7 @@
+{
+  "title": "Hold to confirm",
+  "type": "interaction",
+  "summary": "A destructive button you hold instead of an \"Are you sure?\" dialog, borrowed from game menus.",
+  "date": "2027-01-01",
+  "tags": ["button", "destructive", "game UI"]
+}
