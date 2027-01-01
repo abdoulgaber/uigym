@@ -22,11 +22,11 @@ const experiments = readdirSync(join(root, 'experiments'), { withFileTypes: true
     for (const key of ['title', 'summary', 'date']) if (typeof meta[key] !== 'string' || !meta[key]) return fail(`meta.json needs "${key}"`);
     if (!TYPES.includes(meta.type)) return fail(`type must be one of ${TYPES.join(', ')}`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(meta.date)) return fail('date must be YYYY-MM-DD');
-    const { title, type, summary, date, tags = [] } = meta;
+    const { title, type, summary, date, tags = [], pinned = false } = meta;
     const prompt = existsSync(file('prompt.md')) ? read(file('prompt.md')).trim() : '';
-    return [{ slug, title, type, summary, date, tags, prompt, code: read(file('index.html')) }];
+    return [{ slug, title, type, summary, date, tags, pinned, prompt, code: read(file('index.html')) }];
   })
-  .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+  .sort((a, b) => b.pinned - a.pinned || b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
 
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
 
