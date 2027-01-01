@@ -1,0 +1,9 @@
+{
+  "title": "Nile Guardians pack",
+  "type": "interaction",
+  "summary": "Tear open a 3D foil pack, pull a card out of the sand, then hold to evolve an Egyptian guardian into gold.",
+  "date": "2026-12-25",
+  "tags": ["three.js", "3D", "game", "card", "Arabic"],
+  "files": ["app.js", "dunes.js"],
+  "poster": "poster.webp"
+}
