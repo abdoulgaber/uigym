@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold to confirm</title>
+<style>
+  :root { --bg: oklch(0.17 0.012 25); --ink: oklch(0.97 0 0); --muted: oklch(0.76 0.012 25); --red: oklch(0.53 0.21 27); --rest: oklch(0.29 0.03 25); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; background: var(--bg); color: var(--ink); font: 500 15px/1.45 system-ui, sans-serif; text-align: center; }
+  p { margin: 0; color: var(--muted); min-height: 1.45em; }
+
+  .hold { --p: 0; position: relative; overflow: hidden; width: min(300px, 82vw); height: 64px; border: 0; border-radius: 12px; background: var(--rest); color: var(--ink); font: 700 18px/1 system-ui, sans-serif; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: scale 160ms cubic-bezier(.22, 1, .36, 1); }
+  .hold::before { content: ""; position: absolute; inset: 0; background: var(--red); transform: scaleX(var(--p)); transform-origin: left; }
+  .hold span { position: relative; }
+  .hold:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+  .hold[data-state="holding"] { scale: .97; }
+  .hold[data-state="done"] { cursor: default; }
+
+  .reset { border: 0; padding: 8px 12px; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+  .reset:focus-visible { outline: 2px solid var(--ink); border-radius: 6px; }
+  .reset.hidden { visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { .hold { transition: none; } .hold[data-state="holding"] { scale: none; } }
+</style>
+</head>
+<body>
+  <button class="hold" type="button" data-state="idle"><span>Delete save file</span></button>
+  <p role="status">Slot 2, 41 hours played</p>
+  <button class="reset hidden" type="button">Restore save file</button>
+
+<script>
+  const HOLD_MS = 1100, DRAIN_MS = 360, TAP_MS = 250, ARM_MS = 4000;
+  const button = document.querySelector('.hold');
+  const label = button.querySelector('span');
+  const status = document.querySelector('[role=status]');
+  const reset = document.querySelector('.reset');
+
+  let progress = 0, holding = false, last = 0, frame = 0, startedAt = 0;
+  let handledAt = -Infinity, armTimer = 0;
+
+  function show(state, text, message) {
+    button.dataset.state = state;
+    label.textContent = text;
+    if (message !== undefined) status.textContent = message;
+  }
+
+  function tick(now) {
+    const delta = now - last;
+    last = now;
+    progress += holding ? delta / HOLD_MS : -delta / DRAIN_MS;
+    progress = Math.min(1, Math.max(0, progress));
+    button.style.setProperty('--p', progress);
+    if (progress === 1) return confirm();
+    frame = holding || progress > 0 ? requestAnimationFrame(tick) : 0;
+  }
+
+  function run() {
+    if (frame) return;
+    last = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+
+  function press() {
+    if (holding || button.dataset.state === 'done') return;
+    clearTimeout(armTimer);
+    holding = true;
+    startedAt = performance.now();
+    show('holding', 'Keep holding');
+    run();
+  }
+
+  function release() {
+    if (!holding) return;
+    holding = false;
+    handledAt = performance.now();
+    const tapped = handledAt - startedAt < TAP_MS;
+    show('idle', 'Delete save file', tapped ? 'Press and hold to delete' : 'Cancelled. Your save is safe.');
+    run();
+  }
+
+  function confirm() {
+    clearTimeout(armTimer);
+    cancelAnimationFrame(frame);
+    frame = 0; holding = false; progress = 1;
+    handledAt = performance.now();
+    button.style.setProperty('--p', 1);
+    button.setAttribute('aria-disabled', 'true');
+    show('done', 'Deleted', 'Slot 2 is empty');
+    reset.classList.remove('hidden');
+  }
+
+  button.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    button.setPointerCapture(e.pointerId);
+    press();
+  });
+  button.addEventListener('pointermove', (e) => {
+    if (!holding || !button.hasPointerCapture(e.pointerId)) return;
+    const r = button.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) release();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'blur']) button.addEventListener(type, release);
+  document.addEventListener('visibilitychange', () => document.hidden && release());
+  button.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  const isHoldKey = (e) => e.key === ' ' || e.key === 'Enter';
+  button.addEventListener('keydown', (e) => { if (isHoldKey(e)) { e.preventDefault(); if (!e.repeat) press(); } });
+  button.addEventListener('keyup', (e) => { if (isHoldKey(e)) { e.preventDefault(); release(); } });
+
+  // Assistive tech sends a click with no press before it: arm first, then confirm.
+  button.addEventListener('click', () => {
+    if (button.dataset.state === 'done' || performance.now() - handledAt < 100) return;
+    if (button.dataset.state === 'armed') return confirm();
+    show('armed', 'Press again to delete', 'Press again within 4 seconds to delete');
+    armTimer = setTimeout(() => show('idle', 'Delete save file', 'Cancelled. Your save is safe.'), ARM_MS);
+  });
+
+  reset.addEventListener('click', () => {
+    progress = 0;
+    button.style.setProperty('--p', 0);
+    button.removeAttribute('aria-disabled');
+    show('idle', 'Delete save file', 'Slot 2, 41 hours played');
+    reset.classList.add('hidden');
+    button.focus();
+  });
+</script>
+</body>
+</html>
