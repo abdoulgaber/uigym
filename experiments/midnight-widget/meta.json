@@ -1,0 +1,7 @@
+{
+  "title": "Midnight widget",
+  "type": "card",
+  "summary": "A New Year clock over a dotted globe: midnight hits, fireworks go off, and the map's own dots type HAPPY NEW YEAR.",
+  "date": "2027-01-02",
+  "tags": ["widget", "clock", "canvas", "fireworks", "WebGL"]
+}
